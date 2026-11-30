@@ -25,7 +25,12 @@ import {
 } from "@patternfly/react-core";
 import { SyncAltIcon } from "@patternfly/react-icons";
 import "@patternfly/react-core/dist/styles/base.css";
-import { groupByVersion, loadInventoryJobs } from "./data/inventory";
+import {
+  groupByVersion,
+  listOcpVersions,
+  loadInventoryJobs,
+  topOcpVersions,
+} from "./data/inventory";
 import { hydrateJobsLive, type LiveLoadProgress } from "./data/hydrateLive";
 import { isStreakFlaking } from "./utils/stats";
 import { JobFilters, type FilterState } from "./components/JobFilters";
@@ -38,6 +43,7 @@ import { FleetSummary } from "./components/FleetSummary";
 import type { JobCategory, JobType, HistoryWindow, ZJob } from "./types";
 import { sippyReleaseUrl } from "./utils/links";
 import { HistoryWindowPicker } from "./components/HistoryWindowPicker";
+import { OcpFetchScopePicker } from "./components/OcpFetchScopePicker";
 import { TermHint } from "./components/TermHint";
 import { IstGreetingClock } from "./components/IstGreetingClock";
 import { ThemeToggle } from "./components/ThemeToggle";
@@ -83,9 +89,37 @@ const DEFAULT_FILTERS: FilterState = {
   ocpVersion: "all",
 };
 
+/** How Sippy fetch scope is chosen. `top5` always auto-detects newest inventory versions. */
+type FetchScopeMode = "top5" | "all" | "custom";
+
 function App() {
   const inventory = useMemo(() => loadInventoryJobs(), []);
-  const [jobs, setJobs] = useState<ZJob[]>(inventory);
+  const availableVersions = useMemo(() => listOcpVersions(inventory), [inventory]);
+  // Default: newest 5 from inventory — recomputed whenever inventory versions change.
+  const defaultTopVersions = useMemo(
+    () => topOcpVersions(availableVersions),
+    [availableVersions],
+  );
+  const [fetchScopeMode, setFetchScopeMode] = useState<FetchScopeMode>("top5");
+  const [customFetchVersions, setCustomFetchVersions] = useState<string[]>([]);
+
+  const fetchVersions = useMemo(() => {
+    if (fetchScopeMode === "all") return availableVersions;
+    if (fetchScopeMode === "custom" && customFetchVersions.length > 0) {
+      return availableVersions.filter((v) => customFetchVersions.includes(v));
+    }
+    return defaultTopVersions;
+  }, [fetchScopeMode, availableVersions, customFetchVersions, defaultTopVersions]);
+
+  const fetchInventory = useMemo(
+    () => inventory.filter((j) => fetchVersions.includes(j.ocpVersion)),
+    [inventory, fetchVersions],
+  );
+  const [jobs, setJobs] = useState<ZJob[]>(() => {
+    const inv = loadInventoryJobs();
+    const top = topOcpVersions(listOcpVersions(inv));
+    return inv.filter((j) => top.includes(j.ocpVersion));
+  });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [progress, setProgress] = useState<LiveLoadProgress | null>(null);
@@ -142,9 +176,10 @@ function App() {
     setLoading(true);
     setError(null);
     setProgress({ phase: "Starting…", done: 0, total: 1 });
-    setJobs(inventory);
+    // Show scoped inventory stubs immediately; only these versions hit Sippy.
+    setJobs(fetchInventory);
 
-    hydrateJobsLive(inventory, setProgress, ac.signal)
+    hydrateJobsLive(fetchInventory, setProgress, ac.signal)
       .then((live) => {
         if (ac.signal.aborted) return;
         setJobs(live);
@@ -160,7 +195,43 @@ function App() {
       });
 
     return () => ac.abort();
-  }, [inventory, reloadKey]);
+  }, [fetchInventory, reloadKey]);
+
+  const handleFetchVersionsChange = useCallback(
+    (versions: string[]) => {
+      const ordered = availableVersions.filter((v) => versions.includes(v));
+      const next = ordered.length > 0 ? ordered : defaultTopVersions;
+      const isTop5 =
+        next.length === defaultTopVersions.length &&
+        next.every((v, i) => v === defaultTopVersions[i]);
+      const isAll =
+        next.length === availableVersions.length &&
+        next.every((v, i) => v === availableVersions[i]);
+
+      if (isTop5) {
+        setFetchScopeMode("top5");
+        setCustomFetchVersions([]);
+      } else if (isAll) {
+        setFetchScopeMode("all");
+        setCustomFetchVersions([]);
+      } else {
+        setFetchScopeMode("custom");
+        setCustomFetchVersions(next);
+      }
+
+      setFilters((f) =>
+        f.ocpVersion !== "all" && !next.includes(f.ocpVersion)
+          ? { ...f, ocpVersion: "all" }
+          : f,
+      );
+    },
+    [availableVersions, defaultTopVersions],
+  );
+
+  const handlePullAllVersions = useCallback(() => {
+    setFetchScopeMode("all");
+    setCustomFetchVersions([]);
+  }, []);
 
   // Keep the open drawer on the live job object after refresh/hydration.
   useEffect(() => {
@@ -235,17 +306,6 @@ function App() {
       }, 150);
     },
     [goToJobs],
-  );
-
-  const availableVersions = useMemo(
-    () =>
-      [...new Set(inventory.map((j) => j.ocpVersion))].sort((a, b) => {
-        const [amaj, amin] = a.split(".").map(Number);
-        const [bmaj, bmin] = b.split(".").map(Number);
-        if (amaj !== bmaj) return bmaj - amaj;
-        return bmin - amin;
-      }),
-    [inventory],
   );
 
   const filtered = useMemo(() => {
@@ -427,17 +487,35 @@ function App() {
                   <div className="ibmz-jobs-chrome-sticky">
                     <Stack hasGutter>
                       <StackItem>
-                        <HistoryWindowPicker
-                          value={historyWindow}
-                          onChange={setHistoryWindow}
-                          disabled={loading}
-                        />
+                        <Flex
+                          justifyContent={{ default: "justifyContentSpaceBetween" }}
+                          alignItems={{ default: "alignItemsCenter" }}
+                          flexWrap={{ default: "wrap" }}
+                          gap={{ default: "gapMd" }}
+                        >
+                          <FlexItem grow={{ default: "grow" }}>
+                            <HistoryWindowPicker
+                              value={historyWindow}
+                              onChange={setHistoryWindow}
+                              disabled={loading}
+                            />
+                          </FlexItem>
+                          <FlexItem>
+                            <OcpFetchScopePicker
+                              availableVersions={availableVersions}
+                              selectedVersions={fetchVersions}
+                              onChange={handleFetchVersionsChange}
+                              onPullAll={handlePullAllVersions}
+                              disabled={loading}
+                            />
+                          </FlexItem>
+                        </Flex>
                       </StackItem>
                       <StackItem>
                         <JobFilters
                           filters={filters}
                           onChange={setFilters}
-                          availableVersions={availableVersions}
+                          availableVersions={fetchVersions}
                         />
                       </StackItem>
                     </Stack>
@@ -446,6 +524,13 @@ function App() {
                 <StackItem>
                   <Content component="small" className="ibmz-jobs-meta">
                     Showing <strong>{filtered.length}</strong> of <strong>{visibleJobPool.length}</strong> jobs
+                    {" · "}
+                    Loading{" "}
+                    <strong>
+                      {fetchVersions.length === availableVersions.length
+                        ? "all OCP versions"
+                        : `OCP ${fetchVersions[0] ?? "—"}–${fetchVersions[fetchVersions.length - 1] ?? "—"} (${fetchVersions.length} of ${availableVersions.length})`}
+                    </strong>
                     {" · "}
                     Runs column shows{" "}
                     <strong>

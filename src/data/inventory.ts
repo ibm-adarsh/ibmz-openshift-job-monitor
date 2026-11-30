@@ -22,6 +22,34 @@ export function parseVersion(v: string): { major: number; minor: number } {
   };
 }
 
+/** Newest first (5.x before 4.x, higher minor first). */
+export function compareVersionsDesc(a: string, b: string): number {
+  const va = parseVersion(a);
+  const vb = parseVersion(b);
+  if (va.major !== vb.major) return vb.major - va.major;
+  return vb.minor - va.minor;
+}
+
+/** Unique OCP versions from jobs, newest first. */
+export function listOcpVersions(jobs: { ocpVersion: string }[]): string[] {
+  return [...new Set(jobs.map((j) => j.ocpVersion))].sort(compareVersionsDesc);
+}
+
+/**
+ * Default live-fetch window size. Always the newest N versions found in
+ * inventory — never a hardcoded list (so 5.2 / 5.3 / … appear automatically
+ * after inventory regeneration).
+ */
+export const DEFAULT_FETCH_VERSION_COUNT = 5;
+
+/** Newest `count` OCP versions from `versions` (auto-detected, newest first). */
+export function topOcpVersions(
+  versions: string[],
+  count = DEFAULT_FETCH_VERSION_COUNT,
+): string[] {
+  return [...versions].sort(compareVersionsDesc).slice(0, Math.max(0, count));
+}
+
 /** Keep in sync with scripts/regenerate-inventory.py (OCP 4.13–5.x). */
 export function isMonitoredOcpVersion(ver: string): boolean {
   const { major, minor } = parseVersion(ver);

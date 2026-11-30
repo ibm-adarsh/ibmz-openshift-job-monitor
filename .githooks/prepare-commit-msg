@@ -1,0 +1,11 @@
+#!/bin/sh
+# Strip Cursor co-author trailers injected by the editor/agent environment.
+MSG_FILE="$1"
+[ -n "$MSG_FILE" ] || exit 0
+[ -f "$MSG_FILE" ] || exit 0
+
+tmp="$(mktemp)"
+# Remove any Co-authored-by line that names Cursor / uses cursoragent@cursor.com.
+grep -Ev '^[[:space:]]*Co-authored-by:.*(Cursor|cursoragent@cursor\.com)' "$MSG_FILE" > "$tmp" || true
+cat "$tmp" > "$MSG_FILE"
+rm -f "$tmp"

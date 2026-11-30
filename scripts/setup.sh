@@ -42,6 +42,11 @@ else
 fi
 python3 "$SCRIPT_DIR/regenerate-inventory.py"
 
+if [[ -d "$MONITOR_ROOT/.githooks" ]]; then
+  echo "==> Enable local git hooks (strip Cursor co-author trailers)"
+  git -C "$MONITOR_ROOT" config core.hooksPath .githooks
+fi
+
 echo ""
 echo "Done. Start the dashboard:"
 echo "  cd $MONITOR_ROOT"
