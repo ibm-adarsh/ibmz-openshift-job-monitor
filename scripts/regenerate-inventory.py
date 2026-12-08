@@ -172,6 +172,9 @@ HYPERSHIFT_ALLOWLIST = {
     ("5.1", "e2e-ibmz-s390x-mgmt-ovn-conformance-virt-z-z"),
     ("5.1", "e2e-ibmz-s390x-mgmt-ovn-conformance-virt-extinfra-z-z"),
     ("5.1", "e2e-ibmz-multi-mgmt-ovn-conformance-hcpmulti-z-zx"),
+    ("5.2", "e2e-ibmz-s390x-mgmt-ovn-conformance-virt-z-z"),
+    ("5.2", "e2e-ibmz-s390x-mgmt-ovn-conformance-virt-extinfra-z-z"),
+    ("5.2", "e2e-ibmz-multi-mgmt-ovn-conformance-hcpmulti-z-zx"),
 }
 
 # Multiarch jobs excluded from monitoring across all OCP versions.

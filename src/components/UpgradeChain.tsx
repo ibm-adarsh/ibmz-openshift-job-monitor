@@ -87,7 +87,7 @@ export function UpgradeChain({ versions, onShowVersion }: UpgradeChainProps) {
             </FlexItem>
           </Flex>
           <Content component="p" className="ibmz-panel-subtitle">
-            Upgrade source/target comes from each job's configured path (for example 4.22 → 5.0).
+            Upgrade source/target comes from each job's configured path (for example 5.1 → 5.2).
           </Content>
           <Flex gap={{ default: "gapSm" }} flexWrap={{ default: "wrap" }}>
             <Label color={failing > 0 ? "red" : "green"} isCompact icon={failing > 0 ? <TimesCircleIcon /> : <CheckCircleIcon />}>

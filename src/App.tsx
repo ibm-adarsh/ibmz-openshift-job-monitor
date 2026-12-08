@@ -384,8 +384,8 @@ function App() {
                     IBM Z (s390x)
                   </TermHint>{" "}
                   ·{" "}
-                  <a href={sippyReleaseUrl("5.0")} target="_blank" rel="noreferrer">
-                    open Sippy for OCP 5.0
+                  <a href={sippyReleaseUrl("5.2")} target="_blank" rel="noreferrer">
+                    open Sippy for OCP 5.2
                   </a>
                 </Content>
               </FlexItem>
